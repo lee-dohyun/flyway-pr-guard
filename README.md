@@ -47,7 +47,7 @@ name: Flyway version
 on:
   push:
     branches: [main]
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited, closed]
   workflow_dispatch:
 
@@ -65,9 +65,21 @@ jobs:
 
 There is no checkout step, and with Flyway's default naming there is nothing to configure: migrations are found by their file names.
 
-**Why `pull_request_target`?** With `pull_request`, GitHub gives pull requests from forks a token that cannot set a status. The action works with `pull_request` as well, but a pull request from a fork then gets its status only with the next push to `main`. Until then the job itself fails if there is a collision. See [Security](#security) for what the action does with the stronger token.
+**To make it a required check**, run the workflow once by hand, so that pull requests that are already open get a status too. Then require `Flyway version`. If you take pull requests from forks, read the next section first.
 
-**To make it a required check**, run the workflow once by hand, so that pull requests that are already open get a status too. Then require `Flyway version`.
+### Pull requests from forks
+
+GitHub gives runs for a pull request from a fork a token that cannot set a status. If there is a collision, the job itself fails instead. The status follows with the next push to `main`.
+
+To set it right away, also start the action after a workflow of yours that runs on pull requests, such as your tests. GitHub gives that run a token that can write.
+
+```yaml
+on:
+  # ... as above, and:
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+```
 
 ## Inputs
 
@@ -79,7 +91,7 @@ All of them are optional.
 | `out-of-order` | `false` | Set to `true` if you run Flyway with `outOfOrder=true`. Lower versions are then fine. |
 | `comment` | `false` | Also explain a collision in a comment. The action keeps one comment per pull request up to date. Needs `pull-requests: write`. |
 | `status-context` | `Flyway version` | Name of the commit status. |
-| `base-branch` | the pushed branch, or the base of the pull request | Branch to compare with. |
+| `base-branch` | the pushed branch, or the base of the pull request | Branch to compare with. After another workflow, it is the default branch. |
 | `sql-migration-prefix`, `sql-migration-separator`, `sql-migration-suffixes` | `V`, `__`, `.sql` | The same as Flyway's settings with these names. |
 | `dry-run` | `false` | Print the result, write nothing. |
 | `github-token` | the token of the workflow | |
@@ -114,7 +126,7 @@ The ones Flyway treats as equal: `V1`, `V1_0`, `V1.0` and `V01` are the same ver
 
 ## Security
 
-The workflow runs with a token that can write commit statuses, also for pull requests from forks. The action uses it to read names of files, branches and pull requests, and to write the status and the optional comment. It does not check out, download or run anything from a pull request, and it removes characters from file names that could end up as workflow commands or markup.
+The action reads names of files, branches and pull requests, and writes the status and the optional comment. It does not check out, download or run anything from a pull request, so a pull request from a fork cannot make use of the token. Characters in file names that could end up as workflow commands or markup are replaced.
 
 It has no dependencies and no build step. What you read in [`src`](src) is what runs. To be sure it stays what you have read, pin it to a commit: `uses: lee-dohyun/flyway-pr-guard@<commit SHA> # v0.1.0`.
 

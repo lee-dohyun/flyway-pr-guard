@@ -3,8 +3,11 @@ name: Flyway version
 on:
   push:
     branches: [main]
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited, closed]
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
   workflow_dispatch:
 
 permissions:

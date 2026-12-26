@@ -68,7 +68,7 @@ export class FakeGitHub {
       this.requests.push(`${request.method} ${path}`);
       const answer = this.intercept({ method: request.method, path, body }) ?? this.#answer(request.method, path, body);
       response.writeHead(answer.status ?? 200, { 'content-type': 'application/json', connection: 'close', ...answer.headers });
-      response.end(JSON.stringify(answer.body ?? {}));
+      response.end(answer.status === 204 ? undefined : JSON.stringify(answer.body ?? {}));
     });
     await new Promise((resolve) => this.#server.listen(0, '127.0.0.1', resolve));
     this.url = `http://127.0.0.1:${this.#server.address().port}`;
@@ -109,6 +109,12 @@ export class FakeGitHub {
       this.writes.push(`edit comment ${[...this.comments].find(([, comments]) => comments.includes(comment))[0]}`);
       comment.body = body.body;
       return { body: comment };
+    }
+    if (method === 'DELETE' && (match = route.match(/^\/issues\/comments\/(\d+)$/))) {
+      const [number, comments] = [...this.comments].find(([, list]) => list.some(({ id }) => id === Number(match[1])));
+      this.writes.push(`delete comment ${number}`);
+      this.comments.set(number, comments.filter(({ id }) => id !== Number(match[1])));
+      return { status: 204 };
     }
     return notFound;
   }

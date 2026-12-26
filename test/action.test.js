@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -8,7 +8,11 @@ import { run } from '../src/action.js';
 import { FakeGitHub } from './fake-github.js';
 
 const servers = [];
-afterEach(() => Promise.all(servers.splice(0).map((server) => server.stop())));
+const folders = [];
+afterEach(async () => {
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true });
+  await Promise.all(servers.splice(0).map((server) => server.stop()));
+});
 
 async function github(world) {
   const server = await new FakeGitHub(world).start();
@@ -18,10 +22,19 @@ async function github(world) {
 
 const PUSH = { name: 'push', payload: { ref: 'refs/heads/main', after: 'x' } };
 const MANUAL = { name: 'workflow_dispatch', payload: { ref: 'refs/heads/main' } };
-const pullRequestEvent = (number, name = 'pull_request_target') => ({ name, payload: { pull_request: { number, base: { ref: 'main' } } } });
+const pullRequestEvent = (number, { from = 'acme/shop', name = 'pull_request' } = {}) => ({
+  name,
+  payload: { pull_request: { number, base: { ref: 'main' }, head: { repo: { full_name: from } } } },
+});
+/** Another workflow ran on the pull request. The payload does not name it when it comes from a fork. */
+const afterWorkflowOn = (server, number) => ({
+  name: 'workflow_run',
+  payload: { workflow_run: { head_sha: server.open.get(number).head, pull_requests: [] }, repository: { default_branch: 'main' } },
+});
 
 function environment(server, event, inputs = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'guard-'));
+  folders.push(folder);
   const file = (name, content) => {
     writeFileSync(join(folder, name), content);
     return join(folder, name);
@@ -86,7 +99,7 @@ test('two pull requests take the same version, and one of them is merged', async
 test('running again without a change writes nothing', async () => {
   const server = await github({ main: ['db/V2__a.sql'], pullRequests: { 1: { adds: ['db/V2__x.sql'] }, 2: { adds: ['db/V3__y.sql'] }, 3: { adds: ['README.md'] } } });
   await guard(server, MANUAL, { comment: 'true' });
-  assert.deepEqual(server.writes, ['comment 1', 'status #1 failure', 'status #2 success', 'status #3 success']);
+  assert.deepEqual(server.writes, ['status #1 failure', 'comment 1', 'status #2 success', 'status #3 success']);
   await guard(server, MANUAL, { comment: 'true' });
   assert.deepEqual(server.writes, []);
 });
@@ -134,12 +147,24 @@ test('a read-only token on a pull request from a fork: the job reports the resul
   server.intercept = ({ method, path }) =>
     method === 'POST' && path.includes('/statuses/') ? { status: 403, body: { message: 'Resource not accessible by integration' } } : undefined;
 
-  const blocked = await guard(server, pullRequestEvent(1, 'pull_request'));
+  const blocked = await guard(server, pullRequestEvent(1, { from: 'someone/shop' }), { comment: 'true' });
   assert.equal(blocked.exitCode, 1);
+  assert.deepEqual(server.writes, [], 'and does not try to comment');
   assert.match(blocked.log, /^::error::V2 is already on main: V2__a\.sql$/m);
-  assert.equal((await guard(server, pullRequestEvent(2, 'pull_request'))).exitCode, 0);
+  assert.equal((await guard(server, pullRequestEvent(2, { from: 'someone/shop' }))).exitCode, 0);
 
-  await assert.rejects(guard(server, PUSH), /permissions: statuses: write/, 'anywhere else a read-only token is a mistake in the workflow');
+  // Anywhere else a read-only token is a mistake in the workflow.
+  for (const event of [PUSH, pullRequestEvent(1), pullRequestEvent(1, { from: 'someone/shop', name: 'pull_request_target' }), afterWorkflowOn(server, 1)]) {
+    await assert.rejects(guard(server, event), /permissions: statuses: write/);
+  }
+});
+
+test('a run started after another workflow gives a pull request from a fork its status', async () => {
+  const server = await github({ main: ['db/V2__a.sql'], pullRequests: { 1: { adds: ['db/V2__x.sql'] }, 2: { adds: ['README.md'] }, 3: { adds: ['LICENSE'] } } });
+  await guard(server, afterWorkflowOn(server, 2));
+  assert.equal(server.statusOf(1), 'failure: V2 is already on main: V2__a.sql');
+  assert.equal(server.statusOf(2), 'success: No new Flyway migration', 'also without a migration, so it can be a required check');
+  assert.equal(server.statusOf(3), null);
 });
 
 test('rate limits are waited out when short, and not mistaken for missing permissions when long', async () => {
@@ -181,6 +206,19 @@ test('comments: one per pull request, kept up to date, and never someone else’
   server.push(2, { adds: ['db/V5__y.sql'] });
   await guard(server, pullRequestEvent(2), { comment: 'true' });
   assert.deepEqual(server.writes, ['status #2 success'], 'a comment that already says so is not edited');
+});
+
+test('two runs at the same moment leave one comment, with the latest text', async () => {
+  const server = await github({ main: ['db/V2__a.sql'], pullRequests: { 1: { adds: ['db/V2__x.sql'] } } });
+  server.intercept = ({ method, path }) => {
+    if (method !== 'POST' || !path.endsWith('/comments')) return;
+    server.intercept = () => undefined;
+    server.comments.set(1, [{ id: 1, user: { login: server.viewer }, body: '<!-- flyway-pr-guard -->\nfrom the other run' }]);
+  };
+  await guard(server, PUSH, { comment: 'true' });
+  assert.deepEqual(server.writes, ['status #1 failure', 'comment 1', 'delete comment 1', 'edit comment 1']);
+  assert.equal(server.comments.get(1).length, 1);
+  assert.match(server.comments.get(1)[0].body, /would break Flyway/);
 });
 
 test('a comment that cannot be written does not keep the status from being set', async () => {
@@ -226,7 +264,7 @@ test('a pull request that cannot be read is not called resolved, and not passed 
 
   server.push(1, { adds: ['db/V2__x.sql'], unlisted: 200 });
   server.intercept = (request) => unreadable(request) ?? (request.path.includes('/statuses/') ? { status: 403, body: { message: 'Resource not accessible by integration' } } : undefined);
-  assert.equal((await guard(server, pullRequestEvent(1, 'pull_request'))).exitCode, 1);
+  assert.equal((await guard(server, pullRequestEvent(1, { from: 'someone/shop' }))).exitCode, 1);
 });
 
 test('a file list GitHub cut short is an error, not a clean result', async () => {

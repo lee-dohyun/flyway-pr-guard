@@ -66,25 +66,25 @@ class Publisher {
     this.github = github;
     this.config = config;
     this.branch = branch;
+    this.event = event;
     this.log = log;
     this.sleep = sleep;
-    this.eventName = env.GITHUB_EVENT_NAME;
-    this.eventPullRequest = event.pull_request?.number;
     this.runUrl = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
     // A manual or scheduled run reports on every open pull request, also those without migrations,
     // so that the status can be made required on a repository that already has open pull requests.
-    this.reportAll = ['workflow_dispatch', 'schedule'].includes(this.eventName);
+    this.reportAll = ['workflow_dispatch', 'schedule'].includes(env.GITHUB_EVENT_NAME);
+    // GitHub gives this event a read-only token on forks, whatever permissions the workflow asks for.
+    this.mayBeReadOnly = env.GITHUB_EVENT_NAME === 'pull_request' && event.pull_request.head.repo?.full_name !== env.GITHUB_REPOSITORY;
   }
 
   async publish({ report, viewer }) {
     const due = report.pullRequests.filter((pullRequest) => this.#isDue(pullRequest));
     for (const [index, pullRequest] of due.entries()) {
-      if (this.#readOnly) return;
       // GitHub asks for a second between writes when there are many of them.
       if (index > 0 && due.length > MANY_WRITES) await this.sleep(1000);
-      // The comment goes first: if it fails, the status is still due on the next run.
-      if (this.config.comment) await this.#comment(pullRequest, viewer);
       await this.#setStatus(pullRequest);
+      if (this.#readOnly) return;
+      if (this.config.comment) await this.#comment(pullRequest, viewer);
     }
   }
 
@@ -96,9 +96,14 @@ class Publisher {
       pullRequest.added.length > 0 ||
       pullRequest.verdict === 'unchecked' ||
       status !== null ||
-      pullRequest.number === this.eventPullRequest ||
+      this.#startedThisRun(pullRequest) ||
       this.reportAll
     );
+  }
+
+  /** Whether the run was started by the pull request itself, or by another workflow that ran on it. */
+  #startedThisRun({ number, headSha }) {
+    return number === this.event.pull_request?.number || headSha === this.event.workflow_run?.head_sha;
   }
 
   async #setStatus(pullRequest) {
@@ -110,35 +115,40 @@ class Publisher {
       });
     } catch (error) {
       if (error.status !== 403 || error.rateLimited) throw error;
-      if (this.eventName !== 'pull_request') {
+      if (!this.mayBeReadOnly) {
         throw new Error(`The token cannot write commit statuses. Give the workflow "permissions: statuses: write". (${error.message})`);
       }
       this.#readOnly = true;
-      this.log('This token cannot write commit statuses, which is normal for pull requests from forks and from Dependabot. The job itself reports the result.');
+      this.log('This token cannot write commit statuses, which is normal for a pull request from a fork. The job itself reports the result.');
     }
   }
 
   async #comment(pullRequest, author) {
     if (pullRequest.verdict === 'unchecked') return; // Whatever the comment says may still be true.
+    const { number } = pullRequest;
     const wanted = commentOf(pullRequest, this.branch);
+    const find = () => this.github.findComment(number, { marker: COMMENT_MARKER, author });
     try {
-      const existing = await this.github.findComment(pullRequest.number, { marker: COMMENT_MARKER, author });
-      if (existing) {
-        const body = wanted ?? RESOLVED_COMMENT;
-        if (existing.body !== body) await this.github.updateComment(existing.id, body);
-      } else if (wanted) {
-        await this.github.createComment(pullRequest.number, wanted);
+      let comment = await find();
+      if (!comment) {
+        if (!wanted) return;
+        const created = await this.github.createComment(number, wanted);
+        // Merging a pull request starts two runs at once, and both may get here. The first comment stays.
+        comment = (await find()) ?? created;
+        if (comment.id !== created.id) await this.github.deleteComment(created.id);
       }
+      const body = wanted ?? RESOLVED_COMMENT;
+      if (comment.body !== body) await this.github.updateComment(comment.id, body);
     } catch (error) {
       // The status is what matters. A locked conversation, for example, must not keep it from being set.
       if (!(error instanceof GitHubError)) throw error;
-      this.log(`::warning::Could not comment on #${pullRequest.number}: ${escapeCommand(error.message)}`);
+      this.log(`::warning::Could not comment on #${number}: ${escapeCommand(error.message)}`);
     }
   }
 
   /** The status carries the result, so the job stays green, unless the status could not be written. */
   exitCode({ report }) {
-    const own = report.pullRequests.find((pullRequest) => pullRequest.number === this.eventPullRequest);
+    const own = report.pullRequests.find((pullRequest) => this.#startedThisRun(pullRequest));
     if (!this.#readOnly || !['blocked', 'unchecked'].includes(own?.verdict)) return 0;
     this.log(`::error::${escapeCommand(statusOf(own, this.branch).description)}`);
     return 1;

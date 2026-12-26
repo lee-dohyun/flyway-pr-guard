@@ -19,7 +19,7 @@ inputs:
     description: Name of the commit status.
     default: Flyway version
   base-branch:
-    description: Branch to compare with. When empty, the pushed branch or the base branch of the pull request.
+    description: Branch to compare with. When empty, the pushed branch, the base branch of the pull request, or the default branch.
   sql-migration-prefix:
     description: Same as Flyway's sqlMigrationPrefix.
     default: V

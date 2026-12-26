@@ -163,7 +163,7 @@ export class GitHub {
     return this.#request('POST', `${this.#repositoryUrl}/statuses/${sha}`, status);
   }
 
-  /** The first comment by `author` that contains `marker`. */
+  /** The oldest comment by `author` that contains `marker`. */
   async findComment(number, { marker, author }) {
     for (let page = 1; ; page++) {
       const comments = await this.#get(`/issues/${number}/comments?per_page=100&page=${page}`);
@@ -179,6 +179,10 @@ export class GitHub {
 
   updateComment(id, body) {
     return this.#request('PATCH', `${this.#repositoryUrl}/issues/comments/${id}`, { body });
+  }
+
+  deleteComment(id) {
+    return this.#request('DELETE', `${this.#repositoryUrl}/issues/comments/${id}`);
   }
 
   #get(path) {
@@ -217,7 +221,7 @@ export class GitHub {
           body: body && JSON.stringify(body),
           signal: AbortSignal.timeout(30_000),
         });
-        if (response.ok) return await response.json();
+        if (response.ok) return response.status === 204 ? null : await response.json();
       } catch (error) {
         if (attempt >= attempts) throw new GitHubError(`${method} ${this.#relative(url)}: ${error.cause?.message ?? error.message}`, 503);
         await this.#sleep(1000 * attempt);

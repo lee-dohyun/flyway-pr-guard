@@ -26,7 +26,7 @@ jobs:
   flyway:
     name: Same answers as Flyway ${{ matrix.flyway }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -36,13 +36,13 @@ jobs:
         working-directory: test/flyway
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # Downloading takes ten seconds, but now and then Maven Central keeps a runner waiting for minutes.
+          path: ~/.m2/repository
+          key: flyway-${{ matrix.flyway }}-${{ hashFiles('test/flyway/pom.xml') }}
       - name: Download Flyway
-        # Now and then a download hangs for minutes, so give up early and try again.
-        run: |
-          for attempt in 1 2 3; do
-            timeout 45 mvn -q -B -Dflyway.version=${{ matrix.flyway }} dependency:build-classpath -Dmdep.outputFile=classpath && exit
-          done
-          exit 1
+        run: mvn -B -Dflyway.version=${{ matrix.flyway }} dependency:build-classpath -Dmdep.outputFile=classpath
       - name: Ask Flyway the recorded questions
         run: |
           cp recorded.tsv expected.tsv

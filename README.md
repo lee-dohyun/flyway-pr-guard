@@ -67,7 +67,7 @@ jobs:
 
 There is no checkout step, and with Flyway's default naming there is nothing to configure: migrations are found by their file names.
 
-**To make it a required check**, run the workflow once by hand, so that pull requests that are already open get a status too. Then require `Flyway version`. If you take pull requests from forks, read the next section first.
+**To make it a required check**, run the workflow once by hand, so that pull requests that are already open get a status too. Then require `Flyway version`. If you take pull requests from forks, read the next section first. Do not require it on a branch with a merge queue: merge groups do not get the status, so the queue would wait for it.
 
 ### Pull requests from forks
 

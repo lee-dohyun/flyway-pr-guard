@@ -6,7 +6,7 @@ Two branches both add version 31:
 
 ```
 main           V31__add_index.sql       merged an hour ago
-pull request   V31__create_coupons.sql  all checks green, no conflicts with the base branch
+pull request   V31__create_coupons.sql  all checks green, no conflicts
 ```
 
 Git sees two different files, so there is no conflict. The checks on the pull request are green because they ran before the other `V31` reached `main`. After the merge, Flyway stops with `Found more than one migration with version 31`.
@@ -33,11 +33,13 @@ GITHUB_TOKEN=$(gh auth token) npx --yes github:lee-dohyun/flyway-pr-guard owner/
 ```
 
 ```
-main at 0000000 has 3 versioned migrations. Pull requests: 3 open, 3 with new migrations.
-  ✗ #2  V3 is already on main: V3__add_delivery_date.sql
-  ! #3  V4 is also added by #4. Whichever merges second must renumber
-  ! #4  V4 is also added by #3. Whichever merges second must renumber
+main at fdab891 has 3 versioned migrations. Pull requests: 4 open, 3 with new migrations.
+  ✗ #4  V3 is already on main: V3__add_delivery_date.sql
+  ! #5  V4 is also added by #6. Whichever merges second must renumber
+  ! #6  V4 is also added by #5. Whichever merges second must renumber
 ```
+
+This is the output for a [demo in this repository](https://github.com/lee-dohyun/flyway-pr-guard/pulls?q=is%3Apr+label%3Ademo). [#4](https://github.com/lee-dohyun/flyway-pr-guard/pull/4) had to be renumbered because its version was taken, and [#7](https://github.com/lee-dohyun/flyway-pr-guard/pull/7) is red because a higher version was merged first.
 
 ## Setup
 
@@ -118,11 +120,11 @@ The ones Flyway treats as equal: `V1`, `V1_0`, `V1.0` and `V01` are the same ver
 
 ## Limits
 
-- The status changes when the job has run, a few seconds to a minute after a merge. Two merges within that time can still collide. Only a merge queue or up-to-date branches close that gap.
+- The status changes when the job has run. In the demo that was 10 to 12 seconds after a merge, and it takes longer when runners are busy. Two merges within that time can still collide. Only a merge queue or up-to-date branches close that gap.
 - Only versioned migrations are compared. Repeatable (`R__`), undo (`U`) and baseline (`B`) migrations are ignored.
 - Class-based migrations are recognized by a file name such as `V5__Backfill.java`. A class that returns its version from code is not.
 - A commit has one status per name. If you open the same branch against two base branches, give each base branch its own `status-context`.
-- Tested on github.com with public repositories. Private repositories and GitHub Enterprise Server are untested.
+- Not tested yet: a pull request from a real fork, private repositories, and GitHub Enterprise Server.
 
 ## Security
 

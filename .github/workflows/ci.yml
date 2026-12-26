@@ -1,0 +1,59 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # The action runs on 24. 20 is the oldest version the command line supports.
+        node: [20, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+
+  flyway:
+    name: Same answers as Flyway ${{ matrix.flyway }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flyway: [9.22.3, 10.22.0, 11.20.3, 12.11.0, 13.15.0]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Ask Flyway the recorded questions
+        working-directory: test/flyway
+        run: |
+          cp recorded.tsv expected.tsv
+          # Script migrations came with Flyway 10.
+          case "${{ matrix.flyway }}" in 9.*) grep -vE '\.(sh|py|ps1)\b' recorded.tsv > expected.tsv ;; esac
+          mvn -q -B -Dflyway.version=${{ matrix.flyway }} dependency:build-classpath -Dmdep.outputFile=classpath
+          java -cp "$(cat classpath)" AskFlyway.java expected.tsv > answers.tsv 2> flyway.log || { cat flyway.log; exit 1; }
+          diff expected.tsv answers.tsv
+
+  action:
+    name: The action starts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: guard
+        uses: ./
+        with:
+          dry-run: true
+      - name: The report is there
+        env:
+          REPORT: ${{ steps.guard.outputs.report }}
+        run: jq -e '.migrationsOnBase > 0' <<< "$REPORT"

@@ -1,0 +1,43 @@
+name: Flyway PR Guard
+description: Flags open pull requests whose Flyway version is already taken on the base branch or by another pull request.
+author: lee-dohyun
+branding:
+  icon: git-pull-request
+  color: red
+inputs:
+  locations:
+    description: >-
+      Folders that hold migrations, one line per schema history, folders of the same history separated by commas.
+      Subfolders are included. When empty, every folder with migrations is its own history.
+  out-of-order:
+    description: Set to true if you run Flyway with outOfOrder=true. Versions below the highest one on the base branch are then allowed.
+    default: 'false'
+  comment:
+    description: "Set to true to also comment on pull requests that collide. Needs the permission pull-requests: write."
+    default: 'false'
+  status-context:
+    description: Name of the commit status.
+    default: Flyway version
+  base-branch:
+    description: Branch to compare with. When empty, the pushed branch or the base branch of the pull request.
+  sql-migration-prefix:
+    description: Same as Flyway's sqlMigrationPrefix.
+    default: V
+  sql-migration-separator:
+    description: Same as Flyway's sqlMigrationSeparator.
+    default: __
+  sql-migration-suffixes:
+    description: Same as Flyway's sqlMigrationSuffixes, separated by commas.
+    default: .sql
+  dry-run:
+    description: Set to true to print the result without writing statuses or comments.
+    default: 'false'
+  github-token:
+    description: Token for the GitHub API.
+    default: ${{ github.token }}
+outputs:
+  report:
+    description: The result as JSON.
+runs:
+  using: node24
+  main: src/main.js

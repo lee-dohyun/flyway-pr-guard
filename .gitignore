@@ -1,0 +1,5 @@
+node_modules/
+test/flyway/classpath
+test/flyway/answers.tsv
+test/flyway/expected.tsv
+test/flyway/flyway.log

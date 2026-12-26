@@ -1,0 +1,17 @@
+{
+  "name": "flyway-pr-guard",
+  "version": "0.1.0",
+  "description": "Flags open pull requests whose Flyway migration version is already taken on the base branch or by another pull request.",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": "github:lee-dohyun/flyway-pr-guard",
+  "bin": "bin/flyway-pr-guard.js",
+  "files": ["bin", "src"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

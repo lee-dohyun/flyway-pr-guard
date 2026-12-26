@@ -1,0 +1,58 @@
+V1__a.sql	1
+V1_0__a.sql	1.0
+V1.0__a.sql	1.0
+V01__a.sql	01
+V1_2_0__a.sql	1.2.0
+V2.1.0.0__a.sql	2.1.0.0
+V0__a.sql	0
+V00__a.sql	00
+V1.sql	1
+V1__.sql	1
+V1___a.sql	1
+V1__a__b.sql	1
+V1__a.SQL	1
+V1__a.sh	1
+V1__a.py	1
+V1__a.ps1	1
+V5__Backfill.java	5
+V5_1__Backfill.java	5.1
+V20260101120000__a.sql	20260101120000
+V99999999999999999999999999__a.sql	99999999999999999999999999
+V1_a__b.sql	-
+V1.__a.sql	-
+V1_.sql	-
+V1._2__a.sql	-
+V_1__a.sql	-
+V__a.sql	-
+V1-a.sql	-
+V1_a.sql	-
+v1__a.sql	-
+Views.sql	-
+V1__a.sql.bak	-
+V1__a.txt	-
+V1__a.sql V1__b.sql	duplicate
+V1__a.sql V1_0__b.sql	duplicate
+V1__a.sql V01__b.sql	duplicate
+V1.1__a.sql V1_1__b.sql	duplicate
+V1__a.sql V1.sql	duplicate
+V1__a.sql V1__a.SQL	duplicate
+V1__a.sql V1__b.sh	duplicate
+V1__a.sql sub/V1__b.sql	duplicate
+x/V1__a.sql y/V1__b.sql	duplicate
+V5__a.sql V5__Backfill.java	duplicate
+V5__a.sql V5_0__Backfill.java	duplicate
+V99999999999999999999999998__a.sql V99999999999999999999999999__b.sql	99999999999999999999999998,99999999999999999999999999
+V1__a.sql V2__b.sql V3__c.sql	1,2,3
+V1__a.sql V10__b.sql V9__c.sql	1,9,10
+V1.10__a.sql V1.9__b.sql V1__c.sql	1,1.9,1.10
+V1__a.sql + V2__b.sql	runs
+V1__a.sql V2__b.sql + V2__c.sql	refused
+V1__a.sql V2__b.sql + V2_0__c.sql	refused
+V1__a.sql V2__b.sql + sub/V2__c.sql	refused
+V1__a.sql V3__c.sql + V2__b.sql	refused
+V1__a.sql V3__c.sql + V2__b.sql outOfOrder	runs
+V1__a.sql V3__c.sql + V3__d.sql outOfOrder	refused
+V1__a.sql V3__c.sql + V2_9__b.sql V4__d.sql	refused
+V1__a.sql V3__c.sql + V3_0_1__d.sql	runs
+V9__a.sql + V10__b.sql	runs
+V5__a.sql + V5__Backfill.java	refused

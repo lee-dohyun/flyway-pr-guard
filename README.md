@@ -140,7 +140,7 @@ npm test
 
 Needs Node 20 or later and no installation. To ask Flyway the recorded questions again, see the `flyway` job in [`ci.yml`](.github/workflows/ci.yml).
 
-The first version was a [shell script](https://github.com/lee-dohyun/product.api/blob/main/scripts/ci/flyway-open-pr-guard.sh) in one of my own services, written after two pull requests that both added `V17` had broken its build.
+The first version was a [shell script](https://github.com/lee-dohyun/product.api/blob/877ae9405cddbc198a390a5fa6f179ecfeb2f785/scripts/ci/flyway-open-pr-guard.sh) in one of my own services, written after two pull requests that both added `V17` had broken its build.
 
 ## License
 

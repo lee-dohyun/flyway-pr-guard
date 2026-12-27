@@ -1,6 +1,6 @@
 {
   "name": "flyway-pr-guard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Flags open pull requests whose Flyway migration version is already taken on the base branch or by another pull request.",
   "private": true,
   "type": "module",

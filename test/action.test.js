@@ -208,6 +208,46 @@ test('comments: one per pull request, kept up to date, and never someone else’
   assert.deepEqual(server.writes, ['status #2 success'], 'a comment that already says so is not edited');
 });
 
+test('a comment is corrected when the branch goes back to a commit that already has the right status', async () => {
+  const server = await github({ main: ['db/V2__a.sql'], pullRequests: { 1: { adds: ['README.md'] } } });
+  await guard(server, pullRequestEvent(1), { comment: 'true' });
+  const before = server.open.get(1);
+  server.push(1, { adds: ['db/V2__x.sql'] });
+  await guard(server, pullRequestEvent(1), { comment: 'true' });
+  assert.match(server.comments.get(1)[0].body, /would break Flyway/);
+
+  server.open.set(1, before);
+  await guard(server, pullRequestEvent(1), { comment: 'true' });
+  assert.deepEqual(server.writes, ['edit comment 1']);
+  assert.match(server.comments.get(1)[0].body, /no longer collide/);
+});
+
+test('a comment is kept up to date while the status stays the same', async () => {
+  const server = await github({ main: ['db/V2__a.sql'], pullRequests: { 1: { adds: ['db/V2__x.sql'] }, 2: { adds: ['db/V3__y.sql'] }, 3: { adds: ['db/V3__z.sql'] } } });
+  await guard(server, PUSH, { comment: 'true' });
+  assert.match(server.comments.get(1)[0].body, /to version 4,/);
+  assert.match(server.comments.get(2)[0].body, /`V3__z\.sql` in #3/);
+
+  server.push(3, { adds: ['db/V3__renamed.sql'] });
+  await guard(server, pullRequestEvent(3), { comment: 'true' });
+  assert.match(server.comments.get(2)[0].body, /`V3__renamed\.sql` in #3/);
+
+  server.main = server.commit(['db/V2__a.sql', 'db/V4__b.sql']);
+  await guard(server, PUSH, { comment: 'true' });
+  assert.equal(server.statusOf(1), 'failure: V2 is already on main: V2__a.sql');
+  assert.match(server.comments.get(1)[0].body, /to version 5,/);
+});
+
+test('many writes are spread out, a few are not', async () => {
+  const adding = (count) => Object.fromEntries(Array.from({ length: count }, (_, i) => [i + 1, { adds: [`db/V${i + 2}__x.sql`] }]));
+  const few = await github({ main: ['db/V1__a.sql'], pullRequests: adding(10) });
+  await guard(few, PUSH);
+  assert.equal(few.slept, 0);
+  const many = await github({ main: ['db/V1__a.sql'], pullRequests: adding(13) });
+  await guard(many, PUSH);
+  assert.equal(many.slept, 3000);
+});
+
 test('two runs at the same moment leave one comment, with the latest text', async () => {
   const server = await github({ main: ['db/V2__a.sql'], pullRequests: { 1: { adds: ['db/V2__x.sql'] } } });
   server.intercept = ({ method, path }) => {

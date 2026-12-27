@@ -61,6 +61,7 @@ export function headline({ sha, report, openPullRequests }, branch) {
 /** Writes the result to the pull requests, and only what changed since the last run. */
 class Publisher {
   #readOnly = false;
+  #writes = 0;
 
   constructor({ github, config, branch, env, event, log, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
     this.github = github;
@@ -78,13 +79,11 @@ class Publisher {
   }
 
   async publish({ report, viewer }) {
-    const due = report.pullRequests.filter((pullRequest) => this.#isDue(pullRequest));
-    for (const [index, pullRequest] of due.entries()) {
-      // GitHub asks for a second between writes when there are many of them.
-      if (index > 0 && due.length > MANY_WRITES) await this.sleep(1000);
-      await this.#setStatus(pullRequest);
+    for (const pullRequest of report.pullRequests) {
+      const due = this.#isDue(pullRequest);
+      if (due) await this.#setStatus(pullRequest);
       if (this.#readOnly) return;
-      if (this.config.comment) await this.#comment(pullRequest, viewer);
+      if (this.config.comment && (due || this.#mayHaveOldComment(pullRequest))) await this.#comment(pullRequest, viewer);
     }
   }
 
@@ -101,12 +100,27 @@ class Publisher {
     );
   }
 
+  /**
+   * A comment can be out of date when the status is not. The version it suggests depends on all the
+   * others, and a branch can go back to a commit that already has the right status.
+   */
+  #mayHaveOldComment(pullRequest) {
+    return ['blocked', 'overlapping'].includes(pullRequest.verdict) || this.#startedThisRun(pullRequest);
+  }
+
+  /** GitHub asks for a second between writes when there are many of them. */
+  async #pace() {
+    this.#writes++;
+    if (this.#writes > MANY_WRITES) await this.sleep(1000);
+  }
+
   /** Whether the run was started by the pull request itself, or by another workflow that ran on it. */
   #startedThisRun({ number, headSha }) {
     return number === this.event.pull_request?.number || headSha === this.event.workflow_run?.head_sha;
   }
 
   async #setStatus(pullRequest) {
+    await this.#pace();
     try {
       await this.github.setStatus(pullRequest.headSha, {
         ...statusOf(pullRequest, this.branch),
@@ -132,13 +146,16 @@ class Publisher {
       let comment = await find();
       if (!comment) {
         if (!wanted) return;
+        await this.#pace();
         const created = await this.github.createComment(number, wanted);
         // Merging a pull request starts two runs at once, and both may get here. The first comment stays.
         comment = (await find()) ?? created;
         if (comment.id !== created.id) await this.github.deleteComment(created.id);
       }
       const body = wanted ?? RESOLVED_COMMENT;
-      if (comment.body !== body) await this.github.updateComment(comment.id, body);
+      if (comment.body === body) return;
+      await this.#pace();
+      await this.github.updateComment(comment.id, body);
     } catch (error) {
       // The status is what matters. A locked conversation, for example, must not keep it from being set.
       if (!(error instanceof GitHubError)) throw error;

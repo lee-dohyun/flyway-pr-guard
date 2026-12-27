@@ -62,7 +62,7 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     steps:
-      - uses: lee-dohyun/flyway-pr-guard@v0.1.0
+      - uses: lee-dohyun/flyway-pr-guard@v0.1.1
 ```
 
 There is no checkout step, and with Flyway's default naming there is nothing to configure: migrations are found by their file names.
@@ -107,7 +107,7 @@ Versions only collide inside one schema history. Without `locations`, every fold
 Set `locations` when one Flyway instance reads several folders, or when migrations are sorted into subfolders. Write one line per schema history, with its folders separated by commas. Subfolders are included, as in Flyway.
 
 ```yaml
-      - uses: lee-dohyun/flyway-pr-guard@v0.1.0
+      - uses: lee-dohyun/flyway-pr-guard@v0.1.1
         with:
           locations: |
             db/common, db/mysql
@@ -130,7 +130,7 @@ The ones Flyway treats as equal: `V1`, `V1_0`, `V1.0` and `V01` are the same ver
 
 The action reads names of files, branches and pull requests, and writes the status and the optional comment. It does not check out, download or run anything from a pull request, so a pull request from a fork cannot make use of the token. Characters in file names that could end up as workflow commands or markup are replaced.
 
-It has no dependencies and no build step. What you read in [`src`](src) is what runs. To be sure it stays what you have read, pin it to a commit: `uses: lee-dohyun/flyway-pr-guard@<commit SHA> # v0.1.0`.
+It has no dependencies and no build step. What you read in [`src`](src) is what runs. To be sure it stays what you have read, pin it to a commit: `uses: lee-dohyun/flyway-pr-guard@<commit SHA> # v0.1.1`.
 
 ## Development
 
